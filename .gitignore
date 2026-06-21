@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+*.ipynb
+
+# IDE
+/.vscode
+
+# 构建产物
+**/build/
+**/*.egg-info/
+
+# 数据与媒体（体积大，不纳入版本库）
+/data/
+/guitar_dataset/
+/images/
+/videos/
+/dataset_auto/
+/datasets/
+/media
+*.pt
+*.pth
+*.pickle
+*.mp4
+*.avi
+*.zip
+
+# 第三方标注工具（请单独 clone CVAT）
+/CVAT/
+
+# 训练与实验输出
+/runs/
+/ablation_results/
+test/tab_pages/output
+/test2
+/legacy
+/manim_animation
+/train_fretboard
+
+# 本地缓存
+yolo*

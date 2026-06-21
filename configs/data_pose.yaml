@@ -1,0 +1,15 @@
+# YOLO Pose 数据集配置（品丝关键点检测）
+# 12 条品丝 × 2 个端点 = 24 个关键点
+
+path: ../data/dataset
+train: images/train
+val: images/val
+test: images/test
+
+nc: 1
+
+names:
+  0: fretboard
+
+kpt_shape: [24, 3]  # [关键点数量, (x, y, visibility)]
+skeleton: []
