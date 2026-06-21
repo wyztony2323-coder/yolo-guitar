@@ -4,7 +4,9 @@
 
 基于计算机视觉的吉他演奏视频分析系统，将左手按弦位置映射到指板 **12 个品位分区（Zone）**，为吉他 Tab 谱自动生成提供视觉基础。
 
-> 课程实验报告：[`docs/experiment_report.pdf`](docs/experiment_report.pdf)  
+> demo: 
+
+
 > 作者：王钰泽（3023244166）
 
 ---
