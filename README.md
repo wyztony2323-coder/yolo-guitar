@@ -24,6 +24,22 @@
 
 ---
 
+## 演示
+
+### 检测与 Zone 映射（GIF）
+
+![检测与 Zone 映射演示](docs/assets/demo.gif)
+
+### 单帧效果
+
+<img src="docs/assets/demo_frame.png" width="640" alt="指板检测与 Zone 划分单帧截图">
+
+### 关键点可视化
+
+![关键点检测](experiments/output/kpt_debug.jpg)
+
+---
+
 ## 实验结果摘要
 
 数据集共 **811** 张图像（Train 568 / Val 162 / Test 81，比例 70% / 20% / 10%），使用 CVAT 标注 OBB，Pose 标注 24 个关键点（12 条品丝 × 2 端点）。
