@@ -16,7 +16,8 @@ import os
 
 from .fretboard import Fretboard
 from .yolo_obb_fretboard_modeler import YOLOOBBFretboardModeler
-from .fretboard_pose_modeler import FretboardPoseModeler, crop_and_rectify_fretboard
+from .fretboard_pose_modeler import FretboardPoseModeler
+from .utils.fret_geometry import crop_and_rectify_fretboard
 
 
 class TwoStageFretboardModeler:
@@ -74,10 +75,11 @@ class TwoStageFretboardModeler:
         if obb_result is None:
             return None
         
-        # 阶段2：裁剪+旋正
+        # 阶段2：OBB 引导 Homography 透视矫正
         rectified_image, transform_matrix = crop_and_rectify_fretboard(
-            frame, 
-            obb_result['obb']
+            frame,
+            obb_result['obb'],
+            refine=True,
         )
         
         # 阶段3：Pose检测（在旋正后的图像上）

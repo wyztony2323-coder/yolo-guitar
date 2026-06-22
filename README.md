@@ -4,6 +4,7 @@
 
 基于计算机视觉的吉他演奏视频分析系统，将左手按弦位置映射到指板 **12 个品位分区（Zone）**，为吉他 Tab 谱自动生成提供视觉基础。
 
+> 课程实验报告：[`docs/experiment_report.pdf`](docs/experiment_report.pdf)  
 > 作者：王钰泽（3023244166）
 
 ---
@@ -106,6 +107,7 @@ Guitar_view/
 | 深度学习检测 | `two_stage_fretboard_modeler.py` | OBB 指板检测 → 裁剪旋正 → Pose 关键点 |
 | 跨帧跟踪 | `tracker.py` | LightGlue 特征匹配 / CSRT ROI 跟踪 |
 | Zone 生成 | `zone_detector.py` | 品丝线 → 12 个 Zone；手部 IoU 映射 |
+| **几何矫正** | `utils/fret_geometry.py` | OBB 角点 refine + Homography + 十二平均律品丝约束 |
 | 手部检测 | `detector.py` (HandDetector) | MediaPipe Hands + CSRT |
 | GUI | `gui/gui.py` | 视频播放、标注、检测/跟踪演示 |
 
@@ -218,6 +220,45 @@ docker run --rm --gpus=all guitarplay2tab
 
 ---
 
+## 方法与创新点
+
+### 与已有工作的区别
+
+| 步骤 | Asmar 等（旋转裁剪） | 本文方法 |
+|------|---------------------|----------|
+| 指板定位 | Mask R-CNN 分割 mask | YOLO-OBB 检测 |
+| 区域标准化 | 轮廓 → 最小外接矩形 → **平面旋转** | 四边形角点 → **Homography 透视矫正** |
+| 品丝建模 | 线检测 + 后处理 | Pose 关键点 + **十二平均律约束** |
+| 品格划分 | 相邻品丝间区域 | Zone\_i = between(F\_i, F\_{i+1}) |
+
+旋转裁剪只能处理「斜矩形 → 水平矩形」；**Homography 可将透视梯形映射为标准俯视矩形**，更适合斜拍视频。
+
+### YOLO 引导的单应性指板标准化
+
+```text
+YOLO-OBB 四角点 P
+    ↓  边缘轮廓 refine（Canny + minAreaRect）
+Homography: H = getPerspectiveTransform(P, Q)
+    ↓  warpPerspective
+标准矩形指板图 I_rect
+    ↓
+YOLO-Pose 24 关键点 → 十二平均律 refine → 12 Zone
+```
+
+经典 CV 管线则使用**消失点 Homography**（`detector.py` 中 `compute_homography`），在无需深度学习时同样完成透视矫正。
+
+### 十二平均律品丝约束
+
+相邻品丝间距满足：
+
+\[
+\frac{d_{n+1}}{d_n} = 2^{-1/12}
+\]
+
+在 `fret_geometry.py` 中，对 Pose 输出的品丝位置做比例校验、外推与插值，修正漏检/误检。消融实验表明，去掉透视矫正后 Top-1 从 **78.9%** 降至 **69.7%**。
+
+---
+
 ## 技术路线
 
 ```
@@ -251,7 +292,8 @@ Zone 定义：\( Z_i = \text{between}(F_i, F_{i+1}),\ i = 0, \ldots, 11 \)
 
 ## 后续工作
 
-- [ ] 关键点后处理：RANSAC 去噪 + 自适应 Zone 边界
+- [x] 关键点后处理：十二平均律品丝约束（`fret_geometry.py`）
+- [x] OBB 角点边缘 refine + Homography 透视矫正
 - [ ] 融合时序约束与关键点置信度优化 hand→zone 映射
 - [ ] 增强光照鲁棒性与遮挡处理
 - [ ] 扩充标注数据集

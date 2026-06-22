@@ -12,6 +12,14 @@ import cv2
 from typing import List, Dict, Tuple, Optional
 from dataclasses import dataclass
 
+try:
+    from play2tab.video_processing.utils.fret_geometry import refine_fret_lines_with_12tet
+except ImportError:
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from play2tab.video_processing.utils.fret_geometry import refine_fret_lines_with_12tet
+
 
 @dataclass
 class Zone:
@@ -98,7 +106,9 @@ class FretboardGeometryFitter:
         
         return obb
     
-    def extract_fret_lines(self, keypoints: np.ndarray) -> Optional[np.ndarray]:
+    def extract_fret_lines(self, keypoints: np.ndarray,
+                           image_shape: Optional[Tuple[int, int]] = None,
+                           apply_12tet: bool = True) -> Optional[np.ndarray]:
         """
         从关键点提取品丝线段
         
@@ -106,6 +116,8 @@ class FretboardGeometryFitter:
         
         Args:
             keypoints: (K, 2) 或 (K, 3) 关键点
+            image_shape: (height, width)，用于十二平均律 refine
+            apply_12tet: 是否应用十二平均律约束
         
         Returns:
             fret_lines: (num_frets, 2, 2) 品丝线段，或None
@@ -116,6 +128,10 @@ class FretboardGeometryFitter:
             # 偶数个点，假设每2个点一条品丝
             num_frets = kpts_xy.shape[0] // 2
             fret_lines = kpts_xy.reshape(num_frets, 2, 2)
+            if apply_12tet and image_shape is not None:
+                fret_lines = refine_fret_lines_with_12tet(
+                    fret_lines, image_shape, num_frets=self.num_frets
+                )
             return fret_lines
         
         return None
@@ -328,7 +344,9 @@ class FretboardGeometryFitter:
             # 自动选择方法
             # 如果关键点数量是偶数且>=4，尝试使用品丝线段方法
             if keypoints.shape[0] % 2 == 0 and keypoints.shape[0] >= 4:
-                fret_lines = self.extract_fret_lines(keypoints)
+                fret_lines = self.extract_fret_lines(
+                    keypoints, image_shape, apply_12tet=True
+                )
                 if fret_lines is not None and len(fret_lines) > 0:
                     # 如果品丝数量>=12，使用品丝线段方法
                     # 如果<12，仍然使用等分方法（因为我们只需要12个zone）
@@ -349,7 +367,9 @@ class FretboardGeometryFitter:
         
         elif method == "fret_lines":
             # 品丝线段方法
-            fret_lines = self.extract_fret_lines(keypoints)
+            fret_lines = self.extract_fret_lines(
+                keypoints, image_shape, apply_12tet=True
+            )
             if fret_lines is None:
                 # 回退到等分方法
                 obb_points = self.fit_fretboard_obb(keypoints)

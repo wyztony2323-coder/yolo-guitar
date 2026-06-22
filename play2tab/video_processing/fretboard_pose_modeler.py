@@ -15,8 +15,10 @@ from pathlib import Path
 import os
 
 from .fretboard import Fretboard
-from .utils import utils_math as utils
-from typing import Optional
+from .utils.fret_geometry import (
+    crop_and_rectify_fretboard,
+    refine_fret_lines_with_12tet,
+)
 
 
 class FretboardPoseModeler:
@@ -109,6 +111,12 @@ class FretboardPoseModeler:
         # 重组为12条品丝线段
         # 每2个连续的点组成一条品丝：[端点A, 端点B]
         fret_lines = keypoints.reshape(12, 2, 2)  # (12, 2, 2)
+
+        # 十二平均律几何约束 refine
+        fret_lines = refine_fret_lines_with_12tet(
+            fret_lines, fretboard_image.shape[:2], num_frets=self.num_frets
+        )
+        keypoints = fret_lines.reshape(-1, 2)
         
         return {
             'keypoints': keypoints,  # (24, 2) 像素坐标
@@ -248,39 +256,4 @@ class FretboardPoseModeler:
         return zones
 
 
-def crop_and_rectify_fretboard(frame: np.ndarray, obb_points: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    根据OBB裁剪并旋正指板区域
-    
-    Args:
-        frame: 原始图像
-        obb_points: OBB的4个角点 (4, 2)
-    
-    Returns:
-        rectified_image: 旋正后的指板图像
-        transform_matrix: 变换矩阵（用于将关键点坐标映射回原图）
-    """
-    h, w = frame.shape[:2]
-    
-    # 计算OBB的宽度和高度
-    width = int(np.linalg.norm(obb_points[1] - obb_points[0]))
-    height = int(np.linalg.norm(obb_points[2] - obb_points[1]))
-    
-    # 定义目标矩形的4个角点（水平矩形）
-    dst_points = np.array([
-        [0, 0],
-        [width, 0],
-        [width, height],
-        [0, height]
-    ], dtype=np.float32)
-    
-    # 计算透视变换矩阵
-    transform_matrix = cv2.getPerspectiveTransform(
-        obb_points.astype(np.float32),
-        dst_points
-    )
-    
-    # 应用透视变换
-    rectified_image = cv2.warpPerspective(frame, transform_matrix, (width, height))
-    
-    return rectified_image, transform_matrix
+# crop_and_rectify_fretboard 已迁移至 utils/fret_geometry.py
