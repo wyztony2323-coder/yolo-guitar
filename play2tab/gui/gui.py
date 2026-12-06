@@ -1173,43 +1173,45 @@ class VideoPlayer(QMainWindow):
                 self.detected_frames[current_frame] = (None, hands)
         self.display_frame(current_frame)
 
+    def load_yolo_model(self):
+        if self.yolo_model is not None:
+            return True
+
+        try:
+            from ultralytics import YOLO
+        except ImportError:
+            self.status.showMessage("Install ultralytics to use YOLO detection.")
+            return False
+
+        default_weights = Path(__file__).resolve().parents[2] / "last.pt"
+        if default_weights.is_file():
+            weights = str(default_weights)
+        else:
+            weights, _ = QFileDialog.getOpenFileName(
+                self, "Select fretboard Pose weights", str(default_weights.parent),
+                "PyTorch weights (*.pt)",
+            )
+            if not weights:
+                return False
+
+        try:
+            model = YOLO(weights)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.status.showMessage(f"Could not load Pose weights: {exc}")
+            return False
+
+        if model.task != "pose":
+            self.status.showMessage("Select a fretboard Pose checkpoint.")
+            return False
+
+        self.yolo_model = model
+        return True
+
     def detect_fretboard_with_yolo(self):
         if self.current_frame is None:
             return
-        if self.yolo_model is None:
-            try:
-                from ultralytics import YOLO
-            except ImportError:
-                error_msg = "ultralytics module not found.\n\nPlease install it with: pip install ultralytics\n\nThis feature requires YOLO model weights (last.pt) to work."
-                print(error_msg)
-                self.video_label.setText(error_msg)
-                self.status.showMessage("Error: ultralytics module not installed")
-                return
-            
-            # Try to find model file in common locations
-            model_path = None
-            possible_paths = [
-                "last.pt",
-                "hand.pt",
-                str(Path(__file__).parent.parent.parent / "last.pt"),
-                str(Path(__file__).parent.parent.parent / "hand.pt"),
-                "D:\\GitHub\\GuitarPlay2Tab\\GuitarPlay2Tab\\runs\\pose\\train\\weights\\last.pt"
-            ]
-            
-            for path in possible_paths:
-                if os.path.exists(path):
-                    model_path = path
-                    break
-            
-            if model_path is None:
-                error_msg = "YOLO model file (last.pt) not found.\n\nPlease ensure the model file is in one of these locations:\n" + "\n".join(possible_paths[:4])
-                print(error_msg)
-                self.video_label.setText(error_msg)
-                self.status.showMessage("Error: YOLO model file not found")
-                return
-            
-            print(f"Loading YOLO model from: {model_path}")
-            self.yolo_model = YOLO(model_path)
+        if not self.load_yolo_model():
+            return
         results = self.yolo_model.predict(source=self.current_frame, show=False, save=False)
         
         # Check if any detections were made
@@ -1222,15 +1224,11 @@ class VideoPlayer(QMainWindow):
         
         kps = results[0].keypoints.to('cpu').data.numpy()[0]
         
-        # Additional check for keypoints validity
-        if kps.shape[0] == 0:
-            error_msg = "Invalid keypoints detected.\n\nThe YOLO model may not be detecting the fretboard correctly."
-            print("Warning: Empty keypoints array")
-            self.video_label.setText(error_msg)
-            self.status.showMessage("Warning: Invalid keypoints")
+        try:
+            fretboard = utils.fretboard_from_yolo(kps)
+        except ValueError as exc:
+            self.status.showMessage(str(exc))
             return
-        
-        fretboard = utils.fretboard_from_yolo(kps)
         current_frame = self.slider.value()
         if current_frame in self.detected_frames:
             hands = self.detected_frames[current_frame][1]
@@ -1336,40 +1334,8 @@ class VideoPlayer(QMainWindow):
         self.track_fretboard_()
     
     def track_fretboard_yolo_(self):
-        if self.yolo_model is None:
-            try:
-                from ultralytics import YOLO
-            except ImportError:
-                error_msg = "ultralytics module not found.\n\nPlease install it with: pip install ultralytics\n\nThis feature requires YOLO model weights (last.pt) to work."
-                print(error_msg)
-                self.video_label.setText(error_msg)
-                self.status.showMessage("Error: ultralytics module not installed")
-                return
-            
-            # Try to find model file in common locations
-            model_path = None
-            possible_paths = [
-                "last.pt",
-                "hand.pt",
-                str(Path(__file__).parent.parent.parent / "last.pt"),
-                str(Path(__file__).parent.parent.parent / "hand.pt"),
-                "D:\\GitHub\\GuitarPlay2Tab\\GuitarPlay2Tab\\runs\\pose\\train\\weights\\last.pt"
-            ]
-            
-            for path in possible_paths:
-                if os.path.exists(path):
-                    model_path = path
-                    break
-            
-            if model_path is None:
-                error_msg = "YOLO model file (last.pt) not found.\n\nPlease ensure the model file is in one of these locations:\n" + "\n".join(possible_paths[:4])
-                print(error_msg)
-                self.video_label.setText(error_msg)
-                self.status.showMessage("Error: YOLO model file not found")
-                return
-            
-            print(f"Loading YOLO model from: {model_path}")
-            self.yolo_model = YOLO(model_path)
+        if self.current_frame is None or not self.load_yolo_model():
+            return
         self.track_flag = True
         try:
             begin_frame = self.slider.value() + 1
@@ -1393,12 +1359,11 @@ class VideoPlayer(QMainWindow):
                 
                 kps = results[0].keypoints.to('cpu').data.numpy()[0]
                 
-                # Additional check for keypoints validity
-                if kps.shape[0] == 0:
-                    print(f"Warning: Invalid keypoints in frame {i}, skipping...")
+                try:
+                    fretboard = utils.fretboard_from_yolo(kps)
+                except ValueError as exc:
+                    print(f"Frame {i}: {exc}")
                     continue
-                
-                fretboard = utils.fretboard_from_yolo(kps)
                 self.detected_frames[i] = (fretboard, None)
         except Exception as e:
             print(e)
@@ -1847,12 +1812,6 @@ class VideoPlayer(QMainWindow):
 
 
 if __name__ == "__main__":
-    # Dealing with Python relative import issues
-    import sys
-    import os
-    SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-    sys.path.append(os.path.dirname(SCRIPT_DIR))
-    
     app = QApplication(sys.argv)
     player = VideoPlayer(detector=Detector(), tracker=TrackerLightGlue(), 
                          backup_tracker=Tracker(), hand_detector=HandDetector())

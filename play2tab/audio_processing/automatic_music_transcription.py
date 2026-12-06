@@ -1,8 +1,5 @@
 import librosa
 import numpy as np
-import matplotlib.pyplot as plt
-from scipy.io.wavfile import write
-import configparser
 
 def estimate_pitch(segment, sr, fmin=librosa.note_to_hz('C3'), fmax=librosa.note_to_hz('C6')):
     # Compute autocorrelation of input segment.
@@ -95,83 +92,26 @@ def calc_onset(cqt, sr, hop_length, pre_post_max, backtrack=True):
     onset_times = librosa.frames_to_time(onset_boundaries, sr=sr, hop_length=hop_length)
     return [onset_times, onset_boundaries, onset_env]
 
-if __name__ == '__main__':
-    filename = 'test\\guitar4.mp4'
-    model_path='D:\\GitHub\\GuitarPlay2Tab\\GuitarPlay2Tab\\basic_pitch_torch\\assets\\basic_pitch_pytorch_icassp_2022.pth'
-    x, sr = librosa.load(filename)
+def main():
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="Transcribe audio to MIDI with Basic Pitch.")
+    parser.add_argument("audio", type=Path, help="Input audio file")
+    parser.add_argument("--weights", type=Path, required=True, help="Basic Pitch PyTorch checkpoint")
+    parser.add_argument("--output", type=Path, required=True, help="Output MIDI file")
+    args = parser.parse_args()
+
+    for path in (args.audio, args.weights):
+        if not path.is_file():
+            parser.error(f"File not found: {path}")
 
     from basic_pitch_torch.inference import predict
-    model_output, midi_data, note_events = predict(filename, model_path=model_path)
-    
-    plt.figure()
-    librosa.display.specshow(midi_data.get_piano_roll())
-    plt.show()
 
-    write('test/output.wav', sr*2, midi_data.synthesize())
-    
-    # print(model_output)
+    _, midi, _ = predict(str(args.audio), model_path=str(args.weights))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    midi.write(str(args.output))
 
 
-    # cfg = configparser.ConfigParser()
-    # cfg.read('.\\play2tab\\audio_processing\\config.ini')
-    # spectrogram = cfg['Spectrogram']
-
-    # f, (ax1, ax2) = plt.subplots(1, 2)
-
-    # log_cqt = calculate_spectrogram(x, sr, cfg, display=True, axis=ax1)
-
-    # f0, voiced_flag, voiced_probs = librosa.pyin(x,
-    #                                          sr=sr,
-    #                                          fmin=librosa.note_to_hz('E2'),
-    #                                          fmax=librosa.note_to_hz('E6'))
-    # times = librosa.times_like(f0, sr=sr)
-    # ax1.plot(times, f0, label='f0', color='cyan', linewidth=3)
-    # plt.show()
-
-    # # librosa.display.waveshow(x, sr=sr, alpha=0.5, ax=ax2)
-
-    # # harmonic summation
-    # # harmonic_degree = 3
-    # # log_cqt_harmonic_sum = harmonic_summation(log_cqt, bins_per_octave, harmonic_degree)
-
-    # # melody_spectrogram, melody_idxes = extract_melody(log_cqt, threshold=0)
-
-    # # librosa.display.specshow(melody_spectrogram, sr=sr, x_axis='time', y_axis='cqt_note', hop_length=spectrogram.getint('hop_length'),
-    # #                          bins_per_octave=spectrogram.getint('bins_per_octave'), ax=ax1)
-
-    # # pitches, magnitudes = librosa.piptrack(S=log_cqt, sr=sr, threshold=1,
-    # #                                    ref=np.mean)
-    
-    # plt.figure()
-    # librosa.display.specshow(pitches)
-
-    # # chroma_map = librosa.filters.cq_to_chroma(cqt.shape[0])
-    # # chromagram = chroma_map.dot(cqt)
-    # # # Max-normalize each time step
-    # # chromagram = librosa.util.normalize(chromagram, axis=0)
-    # # librosa.display.specshow(chromagram, y_axis='chroma', x_axis='time')
-    # # plt.show()
-
-    # onsets = calc_onset(log_cqt, sr, hop_length=512, pre_post_max=spectrogram.getint('pre_post_max'))
-    # onset_boundaries = onsets[1]
-
-    # # plt.figure()
-    # # librosa.display.waveshow(onsets[2], sr=sr, alpha=0.5)
-    # # for onset_time in onsets[0]:
-    # #     plt.axvline(x=onset_time, color='r')
-    
-    # plt.show()
-
-    # # tempo, beats = librosa.beat.beat_track(y=x, sr=sr, hop_length=200)
-    # # print("Tempo 1:", tempo)
-
-    # # pitch estimation
-    # y = np.concatenate([
-    #     estimate_pitch_and_generate_sine(x, onsets[0], i, sr=sr)
-    #     for i in range(len(onset_boundaries)-1)
-    # ])
-
-    # write('test/output.wav', sr, y)
-
-    # # plt.plot(onset_env)
-    # # plt.xlim(0, len(onset_env))
+if __name__ == "__main__":
+    main()

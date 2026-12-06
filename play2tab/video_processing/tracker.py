@@ -33,7 +33,7 @@ class Tracker(TrackerInterface):
 
         self.clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
 
-        imagepath = str(Path('.').absolute() / 'play2tab' / 'video_processing' / 'template' /'string_template.png')
+        imagepath = str(Path(__file__).resolve().parent / "template" / "string_template.png")
         self.string_template = cv2.cvtColor(cv2.imread(imagepath), cv2.COLOR_BGR2GRAY)
 
         self.fretboard = None

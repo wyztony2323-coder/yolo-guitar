@@ -132,9 +132,21 @@ def linesP_to_houghlines(linesP, sort=True):
     return np.concatenate((dists[:, np.newaxis], angles[:, np.newaxis]), axis=1)
 
 def fretboard_from_yolo(keypoints):
-    frets = linesP_to_houghlines(np.expand_dims(keypoints.reshape((-1, 4)), axis=1))
-    
-    strings = keypoints.reshape((-1, 4))[[0, -1]]
+    points = np.asarray(keypoints)
+    if (
+        points.ndim != 2 or points.shape[1] not in (2, 3)
+        or len(points) < 4 or len(points) % 2
+    ):
+        raise ValueError("Expected at least two fret lines with paired Pose endpoints.")
+
+    fret_segments = points[:, :2].reshape(-1, 4)
+    if not np.isfinite(fret_segments).all():
+        raise ValueError("Fret endpoints must have finite coordinates.")
+    if np.any(np.all(fret_segments[:, :2] == fret_segments[:, 2:], axis=1)):
+        raise ValueError("A fret line has coincident endpoints.")
+
+    frets = linesP_to_houghlines(fret_segments[:, np.newaxis, :])
+    strings = fret_segments[[0, -1]]
     tmp = strings[0, 2:].copy()
     strings[0, 2:] = strings[1, :2]
     strings[1, :2] = tmp

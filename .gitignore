@@ -7,6 +7,8 @@ __pycache__/
 
 # IDE
 /.vscode
+/.cursor/
+/.cursorrules
 
 # 构建产物
 **/build/
@@ -33,6 +35,7 @@ __pycache__/
 # 训练与实验输出
 /runs/
 /ablation_results/
+/experiments/results/
 test/tab_pages/output
 /test2
 /legacy

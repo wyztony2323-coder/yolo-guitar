@@ -1,5 +1,3 @@
-
-
 # GuitarPlay2Tab
 
 基于计算机视觉的吉他演奏视频分析系统，将左手按弦位置映射到指板 **12 个品位分区（Zone）**，为吉他 Tab 谱自动生成提供视觉基础。
@@ -11,7 +9,7 @@
 
 ## 项目简介
 
-本项目实现了一条从视频帧到「手部 → 品位分区」的完整视觉管线，包含两条可切换的技术路线：
+视觉模块包含经典检测与 YOLO 检测两条路线。PyQt6 界面支持逐帧 Pose 推理，OBB 裁剪与 Pose 的两阶段实现位于独立模块。
 
 | 路线 | 核心技术 | 适用场景 |
 |------|----------|----------|
@@ -39,6 +37,8 @@
 ---
 
 ## 实验结果摘要
+
+以下数据来自[课程实验报告](docs/experiment_report.pdf)。复现需要原始数据、标注和训练权重。
 
 数据集共 **811** 张图像（Train 568 / Val 162 / Test 81，比例 70% / 20% / 10%），使用 CVAT 标注 OBB，Pose 标注 24 个关键点（12 条品丝 × 2 端点）。
 
@@ -78,12 +78,12 @@
 ## 项目结构
 
 ```
-Guitar_view/
+yolo-guitar/
 ├── play2tab/                  # 主程序
 │   ├── gui/                   # PyQt6 可视化标注与演示界面
 │   ├── video_processing/      # 检测、跟踪、Zone 映射、YOLO 模型封装
 │   └── audio_processing/      # 音频旋律提取（librosa / basic_pitch）
-├── experiments/               # 实验评估框架（Round A/B/C）
+├── experiments/               # Pose 检测与分区评估
 ├── scripts/
 │   └── train_pose.py          # YOLO Pose 训练脚本
 ├── configs/
@@ -133,14 +133,9 @@ pip install ./lightglue
 
 ### 模型权重
 
-训练好的权重文件（`last.pt` 等）体积较大，不纳入 Git 仓库。请从 [Releases](https://github.com/wyztony2323-coder/yolo-guitar/releases) 下载后放置于项目根目录，或通过以下方式单独使用指板检测：
+Pose、OBB 和 Basic Pitch 权重需单独准备。GUI 优先读取项目根目录的 `last.pt`，也可以在使用 YOLO 功能时选择本地指板 Pose 权重。关键点须按品丝成对排列，坐标格式为 `(x, y)` 或 `(x, y, confidence)`。
 
-```python
-from ultralytics import YOLO
-
-model = YOLO("last.pt")
-results = model.predict(source="image.jpg")
-```
+经典检测与跟踪使用仓库内的指板模板。首次初始化 LightGlue 和 SuperPoint 时会下载上游权重。
 
 ### 数据集
 
@@ -172,10 +167,11 @@ python play2tab/gui/gui.py
 
 支持：指板检测/跟踪、YOLO 检测/跟踪、手部检测、Zone 可视化、标注导出。
 
-### 命令行演示（经典 CV，较旧）
+### 音频转 MIDI
 
 ```bash
-python play2tab/fretboard_detection.py
+python play2tab/audio_processing/automatic_music_transcription.py guitar.wav \
+    --weights path/to/basic_pitch.pth --output output/guitar.mid
 ```
 
 ### 训练 YOLO Pose 模型
@@ -290,17 +286,6 @@ Zone 定义：\( Z_i = \text{between}(F_i, F_{i+1}),\ i = 0, \ldots, 11 \)
 
 ---
 
-## 后续工作
-
-- [x] 关键点后处理：十二平均律品丝约束（`fret_geometry.py`）
-- [x] OBB 角点边缘 refine + Homography 透视矫正
-- [ ] 融合时序约束与关键点置信度优化 hand→zone 映射
-- [ ] 增强光照鲁棒性与遮挡处理
-- [ ] 扩充标注数据集
-- [ ] 串联音频模块，实现完整「视频 → Tab」管线
-
----
-
 ## 参考文献
 
 1. Fischler & Bolles, RANSAC, CACM 1981
@@ -309,5 +294,3 @@ Zone 定义：\( Z_i = \text{between}(F_i, F_{i+1}),\ i = 0, \ldots, 11 \)
 4. von Gioi et al., LSD Line Segment Detector, TPAMI 2010
 5. Wiggins et al., Guitar Tablature Estimation, ISMIR 2019
 6. Xi et al., GuitarSet Dataset, 2018
-
----
