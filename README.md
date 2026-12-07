@@ -180,6 +180,8 @@ python play2tab/audio_processing/automatic_music_transcription.py guitar.wav \
 python scripts/train_pose.py --data configs/data_pose.yaml --epochs 100 --batch 16 --device 0
 ```
 
+使用 `--device cpu` 可在 CPU 上训练。传入 `--model path/to/last.pt` 可从本地 Pose 权重开始训练。省略 `--model` 时使用 Ultralytics 的 `yolo11n-pose.pt`。脚本会打印实际的训练输出目录。
+
 ### 运行实验评估
 
 ```bash

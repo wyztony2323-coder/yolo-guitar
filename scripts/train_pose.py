@@ -1,83 +1,43 @@
-"""
-训练Pose模型（基于自动标注的数据）
+"""Train a YOLO Pose model on annotated guitar fretboards."""
 
-使用自动生成的YOLO格式标签训练模型
-"""
-
-from ultralytics import YOLO
 import argparse
 from pathlib import Path
 
 
-def train_pose_model(data_yaml: str, model_path: str = None, 
-                    epochs: int = 100, imgsz: int = 640,
-                    batch: int = 16, device = None,
-                    project: str = "runs/pose", name: str = "fretboard_pose"):
-    """
-    训练Pose模型
-    
-    Args:
-        data_yaml: 数据集YAML配置文件路径
-        model_path: 预训练模型路径（如果None，使用yolo11n-pose.pt）
-        epochs: 训练轮数
-        imgsz: 图像尺寸
-        batch: 批次大小
-        device: 设备ID
-        project: 项目目录
-        name: 实验名称
-    """
-    print("=" * 60)
-    print("训练Pose模型")
-    print("=" * 60)
-    
-    # 检查数据配置文件
-    data_yaml = Path(data_yaml)
-    if not data_yaml.exists():
-        print(f"❌ Data YAML not found: {data_yaml}")
-        return
-    
-    print(f"\n📋 Data config: {data_yaml}")
-    
-    # 加载模型
-    if model_path and Path(model_path).exists():
-        print(f"📦 Loading pretrained model: {model_path}")
-        model = YOLO(model_path)
-    else:
-        print(f"📦 Loading base model: yolo11n-pose.pt")
-        model = YOLO("yolo11n-pose.pt")
-    
-    # 训练参数
-    # 自动检测设备
-    import torch
-    if device is None:
-        if torch.cuda.is_available():
-            device = 0
-            print(f"\n✅ CUDA available, using GPU")
-        else:
-            device = "cpu"
-            print(f"\n⚠️  CUDA not available, using CPU")
-            print(f"   Note: Training on CPU will be slower")
-    elif isinstance(device, int):
-        # 如果指定了GPU ID，检查CUDA是否可用
-        if not torch.cuda.is_available():
-            print(f"\n⚠️  CUDA not available, but device={device} was requested")
-            print(f"   Automatically switching to CPU")
-            device = "cpu"
-        else:
-            print(f"\n✅ Using GPU device {device}")
-    
-    print(f"\n⚙️  Training parameters:")
-    print(f"   Epochs: {epochs}")
-    print(f"   Image size: {imgsz}")
-    print(f"   Batch size: {batch}")
-    print(f"   Device: {device}")
-    print(f"   Project: {project}")
-    print(f"   Name: {name}")
-    
-    # 开始训练
-    print(f"\n🚀 Starting training...")
+DEFAULT_DATA = Path(__file__).resolve().parents[1] / "configs" / "data_pose.yaml"
+DEFAULT_WEIGHTS = "yolo11n-pose.pt"
+
+
+def train_pose_model(
+    data_yaml: str | Path,
+    model_path: str | None = None,
+    epochs: int = 100,
+    imgsz: int = 640,
+    batch: int = 16,
+    device: str | int | None = None,
+    project: str = "runs/pose",
+    name: str = "fretboard_pose",
+):
+    """Train a Pose checkpoint and return the Ultralytics metrics."""
+    data_path = Path(data_yaml).expanduser().resolve()
+    if not data_path.is_file():
+        raise FileNotFoundError(f"Dataset YAML does not exist: {data_path}")
+
+    weights = DEFAULT_WEIGHTS
+    if model_path is not None:
+        weights_path = Path(model_path).expanduser().resolve()
+        if not weights_path.is_file():
+            raise FileNotFoundError(f"Checkpoint does not exist: {weights_path}")
+        weights = str(weights_path)
+
+    from ultralytics import YOLO
+
+    model = YOLO(weights)
+    if model.task != "pose":
+        raise ValueError(f"Expected a Pose checkpoint, got task {model.task!r}: {weights}")
+
     results = model.train(
-        data=str(data_yaml),
+        data=str(data_path),
         epochs=epochs,
         imgsz=imgsz,
         batch=batch,
@@ -107,57 +67,30 @@ def train_pose_model(data_yaml: str, model_path: str = None,
         mixup=0.0,
         copy_paste=0.0,
     )
-    
-    print(f"\n✅ Training complete!")
-    print(f"📁 Results saved to: {project}/{name}")
-    print(f"📁 Best model: {project}/{name}/weights/best.pt")
-    print(f"📁 Last model: {project}/{name}/weights/last.pt")
-    
+
+
+    print(f"Run directory: {model.trainer.save_dir}")
     return results
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train Pose model")
-    parser.add_argument("--data", type=str, default="configs/data_pose.yaml",
-                       help="Data YAML file path")
-    parser.add_argument("--model", type=str, default=None,
-                       help="Pretrained model path (if None, use yolo11n-pose.pt)")
-    parser.add_argument("--epochs", type=int, default=100,
-                       help="Number of epochs")
-    parser.add_argument("--imgsz", type=int, default=640,
-                       help="Image size")
-    parser.add_argument("--batch", type=int, default=16,
-                       help="Batch size")
-    parser.add_argument("--device", type=str, default=None,
-                       help="Device ID (0 for GPU, 'cpu' for CPU, None for auto-detect)")
-    parser.add_argument("--project", type=str, default="runs/pose",
-                       help="Project directory")
-    parser.add_argument("--name", type=str, default="fretboard_pose",
-                       help="Experiment name")
-    
+    parser = argparse.ArgumentParser(description="Train a guitar fretboard Pose model.")
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="Dataset YAML")
+    parser.add_argument("--model", help=f"Local Pose checkpoint, defaults to {DEFAULT_WEIGHTS}")
+    parser.add_argument("--epochs", type=int, default=100)
+    parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument("--device", help="Ultralytics device, e.g. cpu, 0, or 0,1")
+    parser.add_argument("--project", default="runs/pose")
+    parser.add_argument("--name", default="fretboard_pose")
     args = parser.parse_args()
-    
-    # 处理device参数
-    device = args.device
-    if device is not None:
-        if isinstance(device, str) and device.lower() == "cpu":
-            device = "cpu"
-        else:
-            try:
-                device = int(device)  # 尝试转换为整数（GPU ID）
-            except (ValueError, TypeError):
-                device = None  # 使用自动检测
-    
-    train_pose_model(
-        args.data,
-        args.model,
-        args.epochs,
-        args.imgsz,
-        args.batch,
-        device,
-        args.project,
-        args.name
-    )
+    options = vars(args)
+    data = options.pop("data")
+    weights = options.pop("model")
+    try:
+        train_pose_model(data, model_path=weights, **options)
+    except (FileNotFoundError, ValueError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":
